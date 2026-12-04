@@ -37,6 +37,24 @@
     },
     {
       "note": 38,
+      "file": "source-0012.m4a",
+      "velocityMin": 0,
+      "velocityMax": 31,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-0",
+      "roundRobinIndex": 2
+    },
+    {
+      "note": 38,
+      "file": "source-0034.m4a",
+      "velocityMin": 0,
+      "velocityMax": 31,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-0",
+      "roundRobinIndex": 3
+    },
+    {
+      "note": 38,
       "file": "source-0005.m4a",
       "velocityMin": 32,
       "velocityMax": 63,
@@ -52,6 +70,24 @@
       "articulation": "snare",
       "roundRobinGroup": "snare-38-zone-1",
       "roundRobinIndex": 1
+    },
+    {
+      "note": 38,
+      "file": "source-0009.m4a",
+      "velocityMin": 32,
+      "velocityMax": 63,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-1",
+      "roundRobinIndex": 2
+    },
+    {
+      "note": 38,
+      "file": "source-0010.m4a",
+      "velocityMin": 32,
+      "velocityMax": 63,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-1",
+      "roundRobinIndex": 3
     },
     {
       "note": 38,
@@ -73,6 +109,24 @@
     },
     {
       "note": 38,
+      "file": "source-0017.m4a",
+      "velocityMin": 64,
+      "velocityMax": 95,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-2",
+      "roundRobinIndex": 2
+    },
+    {
+      "note": 38,
+      "file": "source-0018.m4a",
+      "velocityMin": 64,
+      "velocityMax": 95,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-2",
+      "roundRobinIndex": 3
+    },
+    {
+      "note": 38,
       "file": "source-0028.m4a",
       "velocityMin": 96,
       "velocityMax": 127,
@@ -88,6 +142,24 @@
       "articulation": "snare",
       "roundRobinGroup": "snare-38-zone-3",
       "roundRobinIndex": 1
+    },
+    {
+      "note": 38,
+      "file": "source-0024.m4a",
+      "velocityMin": 96,
+      "velocityMax": 127,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-3",
+      "roundRobinIndex": 2
+    },
+    {
+      "note": 38,
+      "file": "source-0029.m4a",
+      "velocityMin": 96,
+      "velocityMax": 127,
+      "articulation": "snare",
+      "roundRobinGroup": "snare-38-zone-3",
+      "roundRobinIndex": 3
     }
   ]
 }

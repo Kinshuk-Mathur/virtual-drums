@@ -11,9 +11,26 @@ export function homography(from: Point[], to: Point[]): number[] | null {
 export function project(h:number[], p:Point): Point {const d=h[6]*p.x+h[7]*p.y+h[8]; return {x:(h[0]*p.x+h[1]*p.y+h[2])/d,y:(h[3]*p.x+h[4]*p.y+h[5])/d};}
 export function validQuad(p:Point[]): boolean { if(p.length!==4) return false; let sign=0, area=0; for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4],c=p[(i+2)%4]; const z=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x); if(Math.abs(z)<.003 || (sign && Math.sign(z)!==sign))return false; sign=Math.sign(z); area+=a.x*b.y-b.x*a.y;} return Math.abs(area)>.04 && !!homography(p,UNIT); }
 export function padDistance(p:Pad, q:Point):number {const c=Math.cos(p.rotation),s=Math.sin(p.rotation),dx=q.x-p.x,dy=q.y-p.y; return Math.hypot((dx*c+dy*s)/p.rx,(-dx*s+dy*c)/p.ry);}
-export function closestPad(pads:Pad[],point:Point):Pad|undefined {return pads.map(p=>({p,d:padDistance(p,point)})).filter(x=>x.d<=1).sort((a,b)=>a.d-b.d)[0]?.p;}
-/** Find the nearest sampled point along an observed trajectory, to avoid skipping small pads. */
-export function sweptPad(pads:Pad[],a:Point,b:Point):Pad|undefined {let best: {pad:Pad;d:number}|undefined; for(let i=0;i<=12;i++){const t=i/12,q={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}; for(const pad of pads){const d=padDistance(pad,q);if(d<=1&&(!best||d<best.d))best={pad,d};}} return best?.pad;}
+export function closestPad(pads:Pad[],point:Point):Pad|undefined {
+  let best:Pad|undefined,bestDistance=1;
+  for(const pad of pads){const distance=padDistance(pad,point);if(distance<=1&&(!best||distance<bestDistance)){bestDistance=distance;best=pad;}}
+  return best;
+}
+/** Find the nearest point of a segment in each pad's normalized ellipse space.
+ * Unlike fixed stepping, this cannot skip a small pad during a fast movement. */
+export function sweptPad(pads:Pad[],a:Point,b:Point):Pad|undefined {
+  let best:Pad|undefined,bestDistance=1;
+  for(const pad of pads){
+    if(pad.rx<=0||pad.ry<=0)continue;
+    const c=Math.cos(pad.rotation),s=Math.sin(pad.rotation);
+    const ax=((a.x-pad.x)*c+(a.y-pad.y)*s)/pad.rx,ay=(-(a.x-pad.x)*s+(a.y-pad.y)*c)/pad.ry;
+    const bx=((b.x-pad.x)*c+(b.y-pad.y)*s)/pad.rx,by=(-(b.x-pad.x)*s+(b.y-pad.y)*c)/pad.ry;
+    const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy,t=den?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/den)):0;
+    const distance=Math.hypot(ax+t*dx,ay+t*dy);
+    if(distance<=1&&(!best||distance<bestDistance)){bestDistance=distance;best=pad;}
+  }
+  return best;
+}
 /** Project pad centres onto the image, then form circular screen-space hit areas.
  * Camera perspective still determines each centre and approximate size, while the
  * displayed circles and collision regions remain exactly the same shape. */

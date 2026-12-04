@@ -50,8 +50,20 @@ export class MultiColourTracker {
   }
   this.candidateCount=candidates.length;
   const active=this.tracks.filter(t=>t.active);if(candidates.length===1&&active.length===2){const c=candidates[0],a=active[0],b=active[1];if(Math.hypot(a.x.x-b.x.x,a.y.x-b.y.x)<.16 && c.size>Math.max(a.size,b.size)*1.35)return [null,null];}
+  // Bound the global association search in cluttered scenes. Preserve both the
+  // strongest colour matches and candidates near established tracks so a large
+  // red background cannot turn this two-stick problem into quadratic frame lag.
+  let pool=candidates;
+  if(candidates.length>16){
+    const byQuality=[...candidates].sort((a,b)=>b.confidence-a.confidence);
+    if(active.length){
+      const distance=(candidate:Candidate)=>Math.min(...active.map(t=>Math.hypot(t.x.x-candidate.cx,t.y.x-candidate.cy)));
+      const byProximity=[...candidates].sort((a,b)=>distance(a)-distance(b));
+      pool=Array.from(new Set([...byQuality.slice(0,8),...byProximity.slice(0,8)]));
+    }else pool=byQuality.slice(0,16);
+  }
   const cost=(t:Track,c:Candidate)=>{if(!t.active)return .1+(1-c.confidence)*.25;const dist=Math.hypot(t.x.x-c.cx,t.y.x-c.cy);if(dist>.24)return 10;const angle=Math.abs(Math.sin(t.angle-c.angle));return dist+Math.min(.12,Math.abs(Math.log(c.size/Math.max(1,t.size)))*.025)+angle*.025;};
-  let best=[-1,-1],bestCost=Infinity;for(let a=-1;a<candidates.length;a++)for(let b=-1;b<candidates.length;b++){if(a>=0&&a===b)continue;const total=(a<0?.26:cost(this.tracks[0],candidates[a]))+(b<0?.26:cost(this.tracks[1],candidates[b]));if(total<bestCost){bestCost=total;best=[a,b];}}
-  return this.tracks.map((t,i)=>{const c=candidates[best[i]];if(!c)return null;if(!t.active){t.x=new AxisFilter();t.y=new AxisFilter();t.x.x=c.cx;t.y.x=c.cy;t.active=true;}else{t.x.correct(c.cx);t.y.correct(c.cy);}t.last=now;t.size=c.size;t.angle=c.angle;return {x:c.x,y:c.y,size:c.size,confidence:c.confidence};});
+  let best=[-1,-1],bestCost=Infinity;for(let a=-1;a<pool.length;a++)for(let b=-1;b<pool.length;b++){if(a>=0&&a===b)continue;const total=(a<0?.26:cost(this.tracks[0],pool[a]))+(b<0?.26:cost(this.tracks[1],pool[b]));if(total<bestCost){bestCost=total;best=[a,b];}}
+  return this.tracks.map((t,i)=>{const c=pool[best[i]];if(!c)return null;if(!t.active){t.x=new AxisFilter();t.y=new AxisFilter();t.x.x=c.cx;t.y.x=c.cy;t.active=true;}else{t.x.correct(c.cx);t.y.correct(c.cy);}t.last=now;t.size=c.size;t.angle=c.angle;return {x:c.x,y:c.y,size:c.size,confidence:c.confidence};});
  }
 }
