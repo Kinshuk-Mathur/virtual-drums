@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {homography,project,UNIT,validQuad,closestPad,circularScreenPads} from '../engines/geometry';
 import {StrikeDetector} from '../engines/strike';
+import {ContactDetector} from '../engines/contact';
 import {MultiColourTracker,sampleColour} from '../engines/vision';
 import {cloneDefaults} from '../engines/types';
 import type {Observation,Point} from '../engines/types';
@@ -44,5 +45,39 @@ describe('circular overlay geometry',()=>{
     const pad=projected[2];
     expect(closestPad([pad],{x:pad.x+pad.rx*.9,y:pad.y})).toBeDefined();
     expect(closestPad([pad],{x:pad.x,y:pad.y+pad.ry*1.1})).toBeUndefined();
+  });
+});
+
+describe('contact response',()=>{
+  const pad=cloneDefaults().find(p=>p.instrument==='Snare')!;
+  it('plays immediately on entering a pad, without repeating while held still',()=>{
+    const d=new ContactDetector();
+    expect(d.update(obs(.32,.50),100,[pad],'touch')).toBeNull();
+    expect(d.update(obs(.32,.60),133,[pad],'touch')?.pad.id).toBe(pad.id);
+    expect(d.update(obs(.32,.60),166,[pad],'touch')).toBeNull();
+    expect(d.update(obs(.32,.60),199,[pad],'touch')).toBeNull();
+  });
+  it('rearms after leaving and supports fast repeated contacts',()=>{
+    const d=new ContactDetector();d.update(obs(.32,.50),100,[pad],'touch');
+    expect(d.update(obs(.32,.60),133,[pad],'touch')).not.toBeNull();
+    d.update(obs(.32,.50),166,[pad],'touch');
+    expect(d.update(obs(.32,.60),199,[pad],'touch')).not.toBeNull();
+  });
+  it('never hits on first acquisition or reacquisition inside a pad',()=>{
+    const d=new ContactDetector();expect(d.update(obs(.32,.72),100,[pad],'touch')).toBeNull();
+    expect(d.update(null,133,[pad],'touch')).toBeNull();
+    expect(d.update(obs(.32,.72),166,[pad],'touch')).toBeNull();
+  });
+  it('detects a fast observed crossing and supports independent simultaneous hits',()=>{
+    const left=new ContactDetector(),right=new ContactDetector();
+    for(const d of [left,right])d.update(obs(.32,.50),100,[pad],'touch');
+    expect(left.update(obs(.32,.95),133,[pad],'touch')).not.toBeNull();
+    expect(right.update(obs(.32,.95),133,[pad],'touch')).not.toBeNull();
+  });
+  it('preserves the directional impact-only option',()=>{
+    const d=new ContactDetector();d.update(obs(.32,.50),100,[pad],'impact');
+    expect(d.update(obs(.32,.61),133,[pad],'impact')).toBeNull();
+    expect(d.update(obs(.32,.70),166,[pad],'impact')).toBeNull();
+    expect(d.update(obs(.32,.71),199,[pad],'impact')).not.toBeNull();
   });
 });

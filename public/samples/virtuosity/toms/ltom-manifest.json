@@ -1,0 +1,29 @@
+{
+  "samples": [
+    {
+      "file": "ltom-4.m4a",
+      "velocityMin": 0,
+      "velocityMax": 31,
+      "roundRobinIndex": 0
+    },
+    {
+      "file": "ltom-8.m4a",
+      "velocityMin": 32,
+      "velocityMax": 63,
+      "roundRobinIndex": 0
+    },
+    {
+      "file": "ltom-12.m4a",
+      "velocityMin": 64,
+      "velocityMax": 95,
+      "roundRobinIndex": 0
+    },
+    {
+      "file": "ltom-16.m4a",
+      "velocityMin": 96,
+      "velocityMax": 127,
+      "roundRobinIndex": 0
+    }
+  ],
+  "gainDb": -4
+}
