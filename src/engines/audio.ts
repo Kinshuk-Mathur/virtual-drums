@@ -1,0 +1,16 @@
+import type {Instrument} from './types';
+/** Procedural fallback voices. No claim of recorded acoustic samples is made. */
+export class AudioEngine {
+  context:AudioContext|null=null; master:GainNode|null=null; private noiseBuffer:AudioBuffer|null=null; private openHat:GainNode|null=null; volume=.75;
+  async start(){if(!this.context){const C=window.AudioContext || (window as typeof window & {webkitAudioContext:typeof AudioContext}).webkitAudioContext;this.context=new C({latencyHint:'interactive'});const compressor=this.context.createDynamicsCompressor();compressor.threshold.value=-8;compressor.knee.value=12;compressor.ratio.value=8;this.master=this.context.createGain();this.master.gain.value=this.volume;this.master.connect(compressor);compressor.connect(this.context.destination);this.noiseBuffer=this.context.createBuffer(1,this.context.sampleRate*2,this.context.sampleRate);const data=this.noiseBuffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;}if(this.context.state!=='running')await this.context.resume();}
+  setVolume(v:number){this.volume=v;if(this.context&&this.master)this.master.gain.setTargetAtTime(v,this.context.currentTime,.015);}
+  play(instrument:Instrument,velocity=.8,volume=1){const a=this.context,master=this.master;if(!a||!master||a.state!=='running')return;const t=a.currentTime,p=Math.max(.05,velocity)*volume;
+    const env=(g:GainNode,level:number,duration:number)=>{g.gain.setValueAtTime(Math.max(.0001,level),t);g.gain.exponentialRampToValueAtTime(.0001,t+duration);};
+    const tone=(start:number,end:number,dur:number,level:number,type:OscillatorType='sine')=>{const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(start,t);o.frequency.exponentialRampToValueAtTime(end,t+dur*.6);env(g,level*p,dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.02);};
+    const noise=(dur:number,level:number,frequency:number,type:BiquadFilterType='highpass',hat=false)=>{if(!this.noiseBuffer)return;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=this.noiseBuffer;f.type=type;f.frequency.value=frequency;env(g,level*p,dur);s.connect(f);f.connect(g);g.connect(master);s.start(t,Math.random()*.1);s.stop(t+dur+.02);if(hat)this.openHat=g;};
+    if(instrument==='Closed hat'&&this.openHat){this.openHat.gain.cancelScheduledValues(t);this.openHat.gain.setTargetAtTime(.0001,t,.015);this.openHat=null;}
+    switch(instrument){case 'Kick':tone(160,42,.48,1.1);noise(.025,.18,1000);break;case 'Snare':noise(.22,.55,1600);tone(210,120,.12,.4,'triangle');break;case 'Closed hat':noise(.065,.3,7500);break;case 'Open hat':noise(.65,.25,6500,'highpass',true);break;case 'High tom':tone(240,120,.35,.8);break;case 'Mid tom':tone(180,85,.42,.8);break;case 'Floor tom':tone(130,58,.55,.8);break;case 'Crash':noise(1.4,.25,5000);tone(420,390,.45,.04,'square');break;case 'Ride':noise(.85,.18,8000);tone(780,760,.4,.05,'triangle');break;}
+  }
+  click(accent=false,when?:number){const a=this.context,m=this.master;if(!a||!m)return;const o=a.createOscillator(),g=a.createGain(),t=when??a.currentTime;o.frequency.value=accent?1100:800;g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.0001,t+.045);o.connect(g);g.connect(m);o.start(t);o.stop(t+.05);}
+  close(){void this.context?.close();this.context=null;this.master=null;}
+}

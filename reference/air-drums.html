@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air Drums</title>
+<style>
+  :root{--bg:#1c1514;--panel:#2a1f1c;--ink:#f5ece0;--mute:#b8a898;--hot:#ff7a59;--ice:#6fd3e8;--line:#5a4036;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{max-width:100vw;max-height:100vh;touch-action:none;background:#000}
+  button{font:inherit;border-radius:8px;padding:10px 16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);cursor:pointer}
+  button:hover{border-color:var(--hot)}
+  button.pri,#go{background:var(--hot);color:#2a0f06;border-color:var(--hot);font-weight:700}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+  #welcome{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);text-align:center;padding:24px}
+  #welcome h1{font:700 clamp(40px,7vw,72px)/1 Georgia,serif;margin:0}
+  #welcome p,#welcome li{color:var(--mute);max-width:520px;margin:0}
+  #welcome ol{text-align:left;padding-left:22px;margin:0}
+  #go{padding:14px 34px;font-size:17px}
+  #msg{color:#f0a08a;max-width:520px;min-height:1.4em}
+  #card{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(620px,94vw);z-index:6;background:rgba(28,21,20,.93);border:1px solid var(--line);border-radius:14px;padding:16px 18px;backdrop-filter:blur(6px)}
+  #badge{color:var(--hot);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+  #ttl{margin:2px 0 4px;font:700 22px/1.2 Georgia,serif}
+  #txt{margin:0 0 12px;color:var(--mute)}
+  #acts{display:flex;flex-wrap:wrap;gap:8px}
+  #hud{position:fixed;top:10px;right:10px;z-index:5;display:flex;gap:8px;align-items:center}
+  #chip{background:rgba(28,21,20,.85);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:13px}
+  #chip i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-left:6px;vertical-align:-1px}
+  #panel{position:fixed;top:58px;right:10px;width:270px;z-index:7;background:rgba(28,21,20,.95);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  #panel h3{margin:0;font-size:15px}
+  #panel label{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--mute);font-size:13px}
+  #panel input[type=range]{width:120px;accent-color:var(--hot)}
+  #panel select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:3px}
+  .tiny{margin:0;font-size:12px;color:var(--mute)}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(28,21,20,.92);border:1px solid var(--line);border-radius:20px;padding:8px 18px}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1280" height="720"></canvas></div>
+<video id="v" playsinline muted class="hide"></video>
+
+<div id="welcome">
+  <h1>Air Drums</h1>
+  <p>Camera ke saamne hawa me ya paper par drums bajao.</p>
+  <ol><li>Pads chuno: paper par bane circles ya ready screen pads</li><li>Sticks chuno: koi bhi stick ya tape wali</li><li>Bajao!</li></ol>
+  <button id="go">Camera start karo</button>
+  <div id="msg"></div>
+</div>
+
+<div id="card" class="hide"><div id="badge"></div><h2 id="ttl"></h2><p id="txt"></p><div id="acts"></div></div>
+
+<div id="hud" class="hide"><span id="chip"></span><button id="bSetup">Setup</button><button id="bSet">Settings</button></div>
+
+<aside id="panel" class="hide">
+  <h3>Settings</h3>
+  <label>Sensitivity <input id="sens" type="range" min="1" max="10" value="5"></label>
+  <label>Pad size <input id="psz" type="range" min="5" max="20" value="10"></label>
+  <label>Volume <input id="vol" type="range" min="1" max="10" value="8"></label>
+  <label>Colour match (tape) <input id="tol" type="range" min="1" max="10" value="5"></label>
+  <label>Hit style (tape) <select id="hstyle"><option value="strike">Strike</option><option value="touch">Touch</option></select></label>
+  <label>Tracking dikhao <input id="dbg" type="checkbox" checked></label>
+  <button id="bEdit">Pads edit karo</button>
+  <button id="bDefault">Default pads</button>
+  <p class="tiny">Keys 1-8 se bhi pads baja sakte ho.</p>
+</aside>
+<div id="toast" class="hide"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d'),vid=$('v');
+const PW=480,PH=270;
+const off=document.createElement('canvas');off.width=PW;off.height=PH;
+const octx=off.getContext('2d',{willReadFrequently:true});
+const stack=new Int32Array(PW*PH);
+const dbgC=document.createElement('canvas');dbgC.width=PW;dbgC.height=PH;
+const dctx=dbgC.getContext('2d'),dim=dctx.createImageData(PW,PH);
+let say=t=>{$('txt').textContent=t;};
+
+// ---------- drum sounds (Web Audio synth) ----------
+const COL={'Kick':'#a98bff','Snare':'#6fd3e8','Hi-hat':'#f2c14e','Open hat':'#f2a14e','Tom 1':'#ff8c7a','Tom 2':'#ff6f91','Floor tom':'#e0605a','Crash':'#f6e27a','Ride':'#9be3a8'};
+const SOUNDS=Object.keys(COL);
+let ac,master,nbuf;
+function initAudio(){
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  const comp=ac.createDynamicsCompressor();
+  master=ac.createGain();master.gain.value=$('vol').value/10;
+  master.connect(comp);comp.connect(ac.destination);
+  nbuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);
+  const d=nbuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+}
+const env=(g,t,p,dur)=>{g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(p,t+0.002);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);};
+function noise(t,dur,p,type,f,q){
+  const s=ac.createBufferSource();s.buffer=nbuf;s.loop=true;
+  const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.value=f;if(q)fl.Q.value=q;
+  const g=ac.createGain();env(g,t,p,dur);
+  s.connect(fl);fl.connect(g);g.connect(master);s.start(t);s.stop(t+dur+.05);
+}
+function tone(t,f0,f1,dur,p,type){
+  const o=ac.createOscillator();o.type=type||'sine';
+  o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur*.5);
+  const g=ac.createGain();env(g,t,p,dur);o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.05);
+}
+function metal(t,dur,p,hp){
+  const g=ac.createGain();env(g,t,p,dur);
+  const f=ac.createBiquadFilter();f.type='highpass';f.frequency.value=hp;
+  [205.3,304.4,369.6,522.7,540,800].forEach(fr=>{
+    const o=ac.createOscillator(),og=ac.createGain();o.type='square';o.frequency.value=fr;og.gain.value=.17;
+    o.connect(og);og.connect(f);o.start(t);o.stop(t+dur+.05);
+  });
+  f.connect(g);g.connect(master);
+}
+function play(n,v){
+  if(!ac)return;const t=ac.currentTime,a=.25+.75*v;
+  switch(n){
+    case 'Kick':tone(t,160,42,.45,1.1*a);noise(t,.02,.35*a,'lowpass',1500);break;
+    case 'Snare':noise(t,.2,.8*a,'highpass',1500);tone(t,220,130,.12,.6*a,'triangle');break;
+    case 'Hi-hat':metal(t,.07,.5*a,7500);break;
+    case 'Open hat':metal(t,.45,.45*a,7000);break;
+    case 'Tom 1':tone(t,250,120,.4,.9*a);noise(t,.03,.18*a,'bandpass',1800);break;
+    case 'Tom 2':tone(t,190,90,.45,.9*a);noise(t,.03,.18*a,'bandpass',1500);break;
+    case 'Floor tom':tone(t,140,62,.6,1*a);noise(t,.03,.18*a,'bandpass',1000);break;
+    case 'Crash':metal(t,1.7,.45*a,5000);noise(t,1.3,.3*a,'highpass',5000);break;
+    case 'Ride':metal(t,1,.32*a,8500);tone(t,3200,3000,.15,.05*a,'triangle');break;
+  }
+}
+
+
+// ---------- pads (stored as fractions of the frame) ----------
+let pads=[];
+function defaultPads(){
+  pads=[['Crash',.14,.38],['Hi-hat',.08,.68],['Snare',.30,.74],['Tom 1',.38,.42],['Tom 2',.58,.42],['Floor tom',.74,.74],['Ride',.88,.38],['Kick',.52,.82]]
+   .map(([s,x,y])=>({s,x,y,r:.065,f:0}));
+}
+const psz=()=>$('psz').value/10;
+function padAt(x,y,k){
+  const W=cv.width,H=cv.height;let best=null,bd=1e9;
+  for(const p of pads){const d=Math.hypot(x-p.x*W,y-p.y*H);if(d<p.r*W*psz()*k&&d<bd){bd=d;best=p;}}
+  return best;
+}
+const hit=(p,v)=>{play(p.s,v);p.f=1;};
+
+
+// ---------- image helpers ----------
+const sc=()=>cv.width/PW;
+let lastImg=null;
+function grab(){
+  octx.save();octx.translate(PW,0);octx.scale(-1,1);
+  octx.drawImage(vid,0,0,PW,PH);octx.restore();
+  lastImg=octx.getImageData(0,0,PW,PH);
+}
+function hsv(r,g,b){
+  r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;
+  if(d){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;}
+  return[h,mx?d/mx:0,mx];
+}
+function comps(mask){
+  const seen=new Uint8Array(PW*PH),out=[];
+  for(let i=0;i<mask.length;i++){
+    if(!mask[i]||seen[i])continue;
+    let sp=0;stack[sp++]=i;seen[i]=1;
+    let a=0,sx=0,sy=0,x0=PW,x1=0,y0=PH,y1=0;
+    while(sp){
+      const k=stack[--sp],x=k%PW,y=(k/PW)|0;
+      a++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=PW||ny>=PH)continue;
+        const n=ny*PW+nx;if(mask[n]&&!seen[n]){seen[n]=1;stack[sp++]=n;}
+      }
+    }
+    out.push({a,cx:sx/a,cy:sy/a,x0,x1,y0,y1});
+  }
+  return out;
+}
+
+
+// ---------- paper scan: find drawn circles ----------
+function scanPaper(){
+  const d=lastImg.data,n=PW*PH,g=new Float32Array(n);
+  for(let i=0;i<n;i++)g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  const I=new Float64Array((PW+1)*(PH+1));
+  for(let y=0;y<PH;y++){let row=0;for(let x=0;x<PW;x++){row+=g[y*PW+x];I[(y+1)*(PW+1)+x+1]=I[y*(PW+1)+x+1]+row;}}
+  const R=22,mask=new Uint8Array(n);
+  for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){
+    const xa=Math.max(0,x-R),xb=Math.min(PW,x+R+1),ya=Math.max(0,y-R),yb=Math.min(PH,y+R+1);
+    const s=I[yb*(PW+1)+xb]-I[ya*(PW+1)+xb]-I[yb*(PW+1)+xa]+I[ya*(PW+1)+xa];
+    const m=s/((xb-xa)*(yb-ya));
+    if(m>70&&g[y*PW+x]<m*.62)mask[y*PW+x]=1;
+  }
+  let found=comps(mask).filter(c=>{
+    const w=c.x1-c.x0+1,h=c.y1-c.y0+1,ar=w/h,fill=c.a/(w*h);
+    return w>=14&&h>=14&&w<=170&&h<=170&&ar>.6&&ar<1.65&&fill>.1&&fill<.95&&c.x0>2&&c.y0>2&&c.x1<PW-3&&c.y1<PH-3;
+  }).sort((a,b)=>b.a-a.a);
+  const keep=[];
+  for(const c of found){
+    if(keep.some(k=>c.cx>k.x0&&c.cx<k.x1&&c.cy>k.y0&&c.cy<k.y1))continue;
+    keep.push(c);if(keep.length>=9)break;
+  }
+  if(!keep.length){say('Marker moti rakho, roshni badhao, ya screen pads use karo');return;}
+  keep.sort((a,b)=>a.cx-b.cx);
+  const order=['Crash','Hi-hat','Snare','Tom 1','Tom 2','Floor tom','Ride','Kick','Open hat'];
+  pads=keep.map((c,i)=>({s:order[i%order.length],x:c.cx/PW,y:c.cy/PH,r:Math.max(c.x1-c.x0,c.y1-c.y0)/2/PW*1.1,f:0}));
+  say(keep.length+' pads mile');
+}
+
+
+
+// ---------- app state ----------
+let step='pads',mode='motion',editing=false,drag=null,dbgM=[null,null],motM=null,prevG=null,toastT=0;
+const sticks=[0,1].map(()=>({c:null,x:0,y:0,vy:0,peak:0,pt:0,t:0,last:0,pad:null,vis:false,miss:0}));
+const hide=(id,h)=>$(id).classList.toggle('hide',h);
+function card(badge,ttl,txt,btns){
+  $('badge').textContent=badge;$('ttl').textContent=ttl;$('txt').textContent=txt;
+  const a=$('acts');a.innerHTML='';hide('acts',false);
+  btns.forEach(([l,f,pr])=>{const b=document.createElement('button');b.textContent=l;if(pr)b.className='pri';b.onclick=f;a.appendChild(b);});
+  hide('card',false);
+}
+function toast(t,ms){const e=$('toast');e.textContent=t;hide('toast',false);clearTimeout(toastT);toastT=setTimeout(()=>hide('toast',true),ms||3500);}
+
+// ---------- step 1: pads ----------
+function goPads(){
+  step='pads';hide('hud',true);hide('panel',true);
+  card('Step 1 / 2','Drum pads chuno','Paper par 6-8 bade circles draw karo (thick black marker, har ek 5-6 cm) aur paper table par rakho. Ya screen wale ready pads use karo.',
+    [['Paper scan karo',doScan,1],['Screen pads use karo',()=>{defaultPads();goSticks();}]]);
+}
+function doScan(){
+  let n=3;const t=()=>$('txt').textContent='Haath aur sticks camera ke saamne se hata lo… '+n;
+  card('Step 1 / 2','Scan ho raha hai','',[]);hide('acts',true);t();
+  const iv=setInterval(()=>{
+    n--;if(n>0){t();return;}clearInterval(iv);
+    const before=pads,old=say;let m='';say=x=>{m=x;};scanPaper();say=old;
+    if(pads!==before)card('Step 1 / 2','Pads mil gaye ✓',m+'. Har circle par ek drum aaya hai, screen par check kar lo.',[['Aage →',goSticks,1],['Dobara scan',doScan]]);
+    else card('Step 1 / 2','Circles nahi mile',m,[['Dobara scan',doScan,1],['Screen pads use karo',()=>{defaultPads();goSticks();}]]);
+  },800);
+}
+
+// ---------- step 2: sticks ----------
+function goSticks(){
+  step='sticks';
+  card('Step 2 / 2','Sticks kaise track karein?','A: kuch lagana nahi. Pad ke upar jo bhi tezi se hilega wo bajega. B: dono sticks ke tip par bright tape (green, pink ya yellow) lagao. Stick bilkul sahi track hoti hai.',
+    [['A) Koi bhi stick / haath',()=>startPlay('motion'),1],['B) Tip par colour tape',()=>goCalib(0)]]);
+}
+function goCalib(n){
+  step='calib';
+  const b=[['Capture (3 sec)',()=>capture(n),1]];
+  if(n)b.push(['Dono sticks same colour hain',()=>{sticks[1].c=sticks[0].c;startPlay('tape');}]);
+  card('Tape setup',(n?'Stick 2':'Stick 1')+' ka tape circle me rakho','Screen ke beech wale circle me stick ke tape wala hissa laao, phir Capture dabao.',b);
+}
+function sampleTape(){
+  const d=lastImg.data,cx=PW/2,cy=PH/2,R=22,px=[];
+  for(let y=cy-R;y<=cy+R;y++)for(let x=cx-R;x<=cx+R;x++){
+    if((x-cx)*(x-cx)+(y-cy)*(y-cy)>R*R)continue;
+    const k=(y*PW+x)*4,[h,s,v]=hsv(d[k],d[k+1],d[k+2]);
+    if(s>.35&&v>.35)px.push([h,s,v]);
+  }
+  if(px.length<12)return null;
+  px.sort((a,b)=>b[1]*b[2]-a[1]*a[2]);
+  const top=px.slice(0,Math.max(12,(px.length*.4)|0));
+  let sx=0,sy=0,ss=0,sv=0;
+  top.forEach(([h,s,v])=>{sx+=Math.cos(h*Math.PI/180);sy+=Math.sin(h*Math.PI/180);ss+=s;sv+=v;});
+  return{h:(Math.atan2(sy,sx)*180/Math.PI+360)%360,s:ss/top.length,v:sv/top.length};
+}
+function capture(n){
+  let k=3;const t=()=>$('txt').textContent='Tape circle ke andar rakho… '+k;
+  hide('acts',true);t();
+  const iv=setInterval(()=>{
+    k--;if(k>0){t();return;}clearInterval(iv);
+    const c=sampleTape();
+    if(!c){card('Tape setup','Colour nahi mila','Circle me bright colour nahi dikha. Tape circle ke andar rakho, roshni badhao, ya zyada bright tape (green/pink/yellow) lagao.',[['Dobara capture',()=>capture(n),1]]);return;}
+    sticks[n].c=c;toast('Stick '+(n+1)+' ✓',1500);
+    if(n===0)goCalib(1);else startPlay('tape');
+  },800);
+}
+function startPlay(m){
+  mode=m;step='play';hide('card',true);hide('hud',false);
+  const dots=m==='tape'?sticks.map(s=>s.c?`<i style="background:hsl(${s.c.h|0},90%,55%)"></i>`:'').join(''):'';
+  $('chip').innerHTML=(m==='motion'?'Motion mode':'Tape mode')+dots;
+  toast('Ab bajao! Pad par stick maaro.',4000);
+}
+
+// ---------- tracking: tape colour ----------
+function tapeMask(c){
+  const d=lastImg.data,n=PW*PH,m=new Uint8Array(n);
+  const ds=Math.max(.3,c.s*.55),dv=Math.max(.25,c.v*.5)*255,tol=8+$('tol').value*2;
+  for(let i=0;i<n;i++){
+    const r=d[i*4],g=d[i*4+1],b=d[i*4+2],mx=Math.max(r,g,b);
+    if(mx<dv)continue;
+    const dd=mx-Math.min(r,g,b);if(dd<ds*mx)continue;
+    let h=(mx===r?((g-b)/dd)%6:mx===g?(b-r)/dd+2:(r-g)/dd+4)*60;if(h<0)h+=360;
+    let dh=Math.abs(h-c.h);if(dh>180)dh=360-dh;
+    if(dh<tol)m[i]=1;
+  }
+  return m;
+}
+const hueD=(a,b)=>{const d=Math.abs(a-b);return d>180?360-d:d;};
+const dist=(p,s)=>Math.hypot(p.x-s.x,p.y-s.y);
+function trackTape(){
+  const [a,b]=sticks,S=sc(),res=[null,null];dbgM=[null,null];
+  const blobs=m=>comps(m).filter(k=>k.a>=6).sort((p,q)=>q.a-p.a).map(k=>({x:k.cx*S,y:k.cy*S}));
+  if(a.c&&b.c&&hueD(a.c.h,b.c.h)<14){
+    const m=tapeMask(a.c);dbgM[0]=m;const cs=blobs(m).slice(0,2);
+    if(cs.length>=2){
+      const[p,q]=cs,sw=(a.vis&&b.vis)?dist(p,a)+dist(q,b)>dist(p,b)+dist(q,a):p.x>q.x;
+      res[sw?1:0]=p;res[sw?0:1]=q;
+    }else if(cs.length===1){
+      const p=cs[0];let i=0;
+      if(a.vis&&b.vis)i=dist(p,a)<=dist(p,b)?0:1;else if(b.vis&&!a.vis)i=1;
+      res[i]=p;
+    }
+  }else[a,b].forEach((s,i)=>{
+    if(!s.c)return;const m=tapeMask(s.c);dbgM[i]=m;const k=blobs(m)[0];if(k)res[i]=k;
+  });
+  return res;
+}
+function updateStick(s,p,now){
+  const H=cv.height;
+  if(!p){if(++s.miss>6){s.vis=false;s.peak=0;s.pad=null;}return;}
+  const dt=Math.max(.008,(now-s.t)/1000);s.t=now;
+  const nx=s.vis?s.x*.4+p.x*.6:p.x,ny=s.vis?s.y*.4+p.y*.6:p.y;
+  s.vy=s.vis?s.vy*.35+((ny-s.y)/H/dt)*.65:0;
+  s.x=nx;s.y=ny;s.vis=true;s.miss=0;
+  const thr=1.3-$('sens').value*.11;
+  if($('hstyle').value==='strike'){
+    if(s.vy>thr){s.peak=Math.max(s.peak,s.vy);s.pt=now;}
+    else if(s.peak>0){
+      if(s.vy<s.peak*.4){
+        const pad=padAt(s.x,s.y,1.25);
+        if(pad&&now-s.last>70){hit(pad,Math.min(1,s.peak/(thr*3.5)+.2));s.last=now;}
+        s.peak=0;
+      }else if(now-s.pt>250)s.peak=0;
+    }
+  }else{
+    const pad=padAt(s.x,s.y,1);
+    if(pad&&pad!==s.pad&&now-s.last>90){hit(pad,Math.min(1,.4+Math.abs(s.vy)/3));s.last=now;}
+    s.pad=pad;
+  }
+}
+
+// ---------- tracking: motion (any stick or hand) ----------
+function motion(now){
+  const d=lastImg.data,n=PW*PH,g=new Uint8Array(n),m=new Uint8Array(n);let moved=0;
+  for(let i=0;i<n;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
+  if(prevG)for(let i=0;i<n;i++)if(Math.abs(g[i]-prevG[i])>24){m[i]=1;moved++;}
+  prevG=g;motM=m;
+  const shake=moved/n>.3,thr=.16-$('sens').value*.014;
+  for(const p of pads){
+    const cx=p.x*PW,cy=p.y*PH,r=p.r*PW*psz();
+    const ya=Math.max(0,(cy-r)|0),yb=Math.min(PH-1,(cy+r)|0),xa=Math.max(0,(cx-r)|0),xb=Math.min(PW-1,(cx+r)|0);
+    let cnt=0,tot=0;
+    for(let y=ya;y<=yb;y++)for(let x=xa;x<=xb;x++)
+      if((x-cx)*(x-cx)+(y-cy)*(y-cy)<=r*r){tot++;if(m[y*PW+x])cnt++;}
+    const e=tot?cnt/tot:0;
+    if(!shake&&e>thr&&(p.e||0)<=thr&&now-(p.last||0)>120){hit(p,Math.min(1,.35+e/(thr*4)));p.last=now;}
+    p.e=e;
+  }
+  if(shake)toast('Camera hil raha hai, use steady rakho.',1200);
+}
+
+// ---------- pointer / keyboard ----------
+const cpos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height];};
+cv.addEventListener('pointerdown',e=>{
+  const [x,y]=cpos(e),p=padAt(x,y,1);
+  if(editing){
+    if(p){drag={p,moved:false};cv.setPointerCapture(e.pointerId);}
+    else pads.push({s:'Snare',x:x/cv.width,y:y/cv.height,r:.065,f:0});
+  }else if(p)hit(p,.8);
+});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const [x,y]=cpos(e);drag.moved=true;drag.p.x=x/cv.width;drag.p.y=y/cv.height;});
+cv.addEventListener('pointerup',()=>{
+  if(drag&&!drag.moved){const p=drag.p;p.s=SOUNDS[(SOUNDS.indexOf(p.s)+1)%SOUNDS.length];play(p.s,.7);p.f=1;}
+  drag=null;
+});
+cv.addEventListener('contextmenu',e=>{e.preventDefault();if(!editing)return;const [x,y]=cpos(e),p=padAt(x,y,1);if(p)pads=pads.filter(q=>q!==p);});
+addEventListener('keydown',e=>{if(e.repeat||!ac)return;const i=parseInt(e.key,10)-1;if(i>=0&&pads[i])hit(pads[i],.8);});
+$('bSetup').onclick=goPads;
+$('bSet').onclick=()=>hide('panel',!$('panel').classList.contains('hide'));
+$('bDefault').onclick=defaultPads;
+$('bEdit').onclick=()=>{editing=!editing;$('bEdit').textContent=editing?'Edit band karo':'Pads edit karo';
+  toast(editing?'Khali jagah click = naya pad, pad par click = sound badlo, drag = hilao, right-click = hatao':'Edit mode band',4500);};
+$('vol').addEventListener('input',()=>{if(master)master.gain.value=$('vol').value/10;});
+
+// ---------- drawing + main loop ----------
+function drawDbg(){
+  const d=dim.data;d.fill(0);
+  const put=(m,c)=>{if(m)for(let i=0;i<m.length;i++)if(m[i]){d[i*4]=c[0];d[i*4+1]=c[1];d[i*4+2]=c[2];d[i*4+3]=140;}};
+  put(dbgM[0],[255,60,200]);put(dbgM[1],[0,220,255]);put(motM,[255,170,0]);
+  dctx.putImageData(dim,0,0);ctx.drawImage(dbgC,0,0,cv.width,cv.height);
+}
+function drawPads(W,H){
+  for(const p of pads){
+    const r=p.r*W*psz(),x=p.x*W,y=p.y*H,col=COL[p.s];
+    ctx.globalAlpha=.18+.55*p.f;ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,6.3);ctx.fill();
+    ctx.globalAlpha=1;ctx.lineWidth=3;ctx.strokeStyle=col;ctx.stroke();
+    if(p.f>.02){ctx.globalAlpha=p.f;ctx.beginPath();ctx.arc(x,y,r*(1+(1-p.f)*.5),0,6.3);ctx.stroke();ctx.globalAlpha=1;}
+    ctx.fillStyle='#fff';ctx.font='600 '+Math.max(12,r*.28|0)+'px Segoe UI,sans-serif';ctx.textAlign='center';
+    ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=4;ctx.fillText(p.s,x,y+4);ctx.shadowBlur=0;
+    p.f*=.88;
+  }
+}
+function loop(now){
+  const W=cv.width,H=cv.height;
+  ctx.save();ctx.translate(W,0);ctx.scale(-1,1);
+  if(vid.readyState>=2)ctx.drawImage(vid,0,0,W,H);ctx.restore();
+  if(vid.readyState>=2){
+    grab();
+    if(step==='play'){
+      if(mode==='motion'){motion(now);dbgM=[null,null];}
+      else{prevG=null;motM=null;const T=trackTape();sticks.forEach((s,i)=>updateStick(s,T[i],now));}
+    }else{prevG=null;motM=null;dbgM=[null,null];}
+  }
+  if(step==='play'&&$('dbg').checked)drawDbg();
+  drawPads(W,H);
+  if(step==='calib'){
+    ctx.beginPath();ctx.arc(W/2,H/2,22*sc(),0,6.3);ctx.fillStyle='rgba(255,255,255,.12)';ctx.fill();
+    ctx.setLineDash([10,8]);ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();ctx.setLineDash([]);
+  }
+  if(step==='play'&&mode==='tape')sticks.forEach(s=>{
+    if(!s.vis||!s.c)return;
+    ctx.beginPath();ctx.arc(s.x,s.y,14,0,6.3);ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
+    ctx.lineWidth=2;ctx.strokeStyle=`hsl(${s.c.h|0},95%,50%)`;ctx.stroke();
+  });
+  requestAnimationFrame(loop);
+}
+
+// ---------- start ----------
+async function start(){
+  $('msg').textContent='';
+  try{
+    initAudio();await ac.resume();
+    const st=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720},audio:false});
+    vid.srcObject=st;await vid.play();
+    cv.width=vid.videoWidth||1280;cv.height=vid.videoHeight||720;
+  }catch(err){
+    $('msg').textContent='Camera nahi khula: '+err.message+'. Camera permission allow karo aur page localhost ya https par kholo.';return;
+  }
+  defaultPads();hide('welcome',true);goPads();requestAnimationFrame(loop);
+}
+$('go').addEventListener('click',start);
+</script>
+</body>
+</html>

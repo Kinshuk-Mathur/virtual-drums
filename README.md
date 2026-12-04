@@ -1,0 +1,60 @@
+# Air Drums
+
+A local browser instrument that tracks two matching coloured stick tips against a perspective-calibrated playing surface. The original prototype is preserved in `reference/air-drums.html`.
+
+## Status and important limitations
+
+This is an **initial implementation**, not a verified production-ready camera instrument. Its interface, camera-free controls, build, and synthetic core tests are implemented, but real cameras and physical sticks were not available for this development session. Accuracy, perceived latency, fast rolls, crossing/merging recovery, endpoint inference, lighting changes, camera movement, and Safari compatibility require physical testing before relying on it as an instrument. A single camera estimates a strike from 2D motion; it does not measure physical contact.
+
+The default kit uses procedural Web Audio synthesis. It does **not** contain professionally recorded acoustic samples. No third-party sample assets or sample licences are included. The metronome is 4/4. Automatic paper-circle scanning, printed templates, personalized strike learning, camera-shake detection, recording/export, practice exercises, and benchmark-labelled video datasets are not implemented. Playing-mode selection is descriptive; all modes currently share the manual pad editor and detection pipeline. The shared-colour tracker uses a single full-frame segmentation pass rather than adaptive region-of-interest processing. There is no guarantee of robust tracking under all occlusions or crossings.
+
+## Run locally
+
+Requirements: Node.js 20 or later and npm.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local address printed by Vite. Camera access requires localhost or HTTPS and explicit browser permission. No microphone permission is requested. The computer used to create this project had no registry access; the build was verified using dependencies already present in a neighbouring local project. For a portable setup, run `npm install` normally rather than relying on those local dependencies.
+
+```sh
+npm test       # deterministic geometry, tracking and strike tests
+npm run build  # type-check and generate dist/
+npm run preview
+```
+
+For static hosting, publish the contents of `dist/` to an HTTPS host. The Vite build uses relative asset paths. A service worker caches locally visited app assets after the first successful visit. Offline availability depends on the browser completing that first load and retaining its cache.
+
+## Play
+
+1. Choose **Start playing**, allow the camera, and aim it at a well-lit table. Choose four corners in clockwise order, starting at the top left. Recalibrate if the camera moves or mirror mode changes.
+2. Put the same distinctive, saturated colour on both stick tips. Hold one tip in the centre of the target and capture it, keeping your skin and other saturated colours out of the target. Red hue wraparound is handled. Adjust colour tolerance in Settings if needed. Background objects in the same colour can still cause errors.
+3. Use **Edit layout** to drag pads, add new ones, change their instrument, size and volume. Align them with your table or paper circles. Changes are stored locally in the browser.
+4. Set the approximate projected approach direction in Settings. Play strokes with a visible approach and rebound. If the estimated tip appears at the wrong end of an elongated marker, try **Reverse estimated tip**. When the shaft is visually ambiguous the tracker uses the blob centre, reducing endpoint accuracy.
+5. Or choose **Try without camera** and use the on-screen pads, keys 1–8, or space for kick. Wired headphones or speakers usually avoid Bluetooth's extra latency.
+
+Colour capture and surface calibration should be repeated when lighting, camera, camera position, or physical layout changes. Detection is disabled while calibrating, editing, paused, or when a marker observation is lost. Predictions are used to associate candidates; they never directly trigger hits.
+
+## Architecture
+
+- `src/engines/geometry.ts`: four-point homography, quadrilateral validation and circular screen-space overlays and matching hitboxes.
+- `src/engines/vision.ts`: HSV segmentation with circular red handling, connected components and shape moments, heuristic endpoint selection, two independent constant-velocity Kalman filters, globally scored two-track association, and merge suppression.
+- `src/engines/strike.ts`: independent approach/deceleration/rebound state machines and swept pad lookup.
+- `src/engines/audio.ts`: locally synthesized polyphonic Web Audio voices, compressor, hi-hat choke and metronome.
+- `src/App.tsx`: camera acquisition, calibration, frame acquisition, surface rendering and UI.
+
+The tracker uses measured observations for hit detection and uses prediction only for association. When one marker disappears, its strike state resets; reappearance must establish a new observation before striking. Pad centres are transformed through a homography; their on-screen outlines and hit areas are circles, so a physical circle viewed obliquely may not match the overlay exactly. Colour and surface profiles are stored in localStorage, not uploaded.
+
+The processing loop uses `requestVideoFrameCallback` where available, with a `video.currentTime` fallback, to process new camera frames. Tracking runs at 480×270; the settings panel reports observed frame rate, last processing duration, camera settings, candidate count, track confidence, strike state, hit count, lighting estimate and browser-reported audio base latency. These are diagnostics, not an end-to-end latency measurement. The current frame timing includes capture and pixel readback as well as tracking. It is not a physical strike-to-sound measurement.
+
+## Physical validation plan
+
+Use both 30 FPS and 60 FPS cameras where available. Record the actual negotiated settings shown in the app. In a well-lit room, calibrate matching red tips and a stable surface, then perform labelled sets of single strokes, alternating strokes, same-pad doubles, rolls, simultaneous strikes, crossings, temporary occlusions, slow repositioning, stationary sticks, and moving backgrounds. Log the expected hit time and pad, accepted hit time and pad, duplicate/missed/incorrect hits, light level, and camera position. Repeat with other colours, low light, different camera angles, resize/mirror changes, and disconnection/reconnection. Compute precision, recall, duplicate-hit rate and wrong-pad rate only from those labelled recordings. Synthetic unit tests cannot establish those metrics.
+
+Measure physical end-to-end latency using a high-frame-rate external recording containing both visible physical contact and the speaker output (or suitable audio instrumentation). Separate camera exposure/frame time, processing time, audio scheduling, output buffering and speaker/headphone latency. Do not infer total latency from the audio context's base latency.
+
+## Privacy and dependencies
+
+Camera frames and tracking stay in the browser. There is no backend, telemetry, cloud inference, microphone capture, or uploaded footage. Layout and calibration data are stored in the browser's localStorage. The application uses React, Vite, TypeScript and lucide-react; see `package.json` for versions. Native browser APIs provide media capture and audio. The repository contains no third-party sample recordings.
